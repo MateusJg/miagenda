@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0F766E"/>
+  <rect x="36" y="36" width="440" height="440" rx="88" stroke="#14B8A6" stroke-opacity="0.35" stroke-width="4"/>
+  <!-- Calendar body -->
+  <rect x="108" y="132" width="296" height="272" rx="36" fill="#FFFFFF"/>
+  <!-- Calendar top header bar -->
+  <path d="M108 168C108 148.118 124.118 132 144 132H368C387.882 132 404 148.118 404 168V204H108V168Z" fill="#CCFBF1"/>
+  <!-- Calendar rings -->
+  <rect x="176" y="96" width="24" height="60" rx="12" fill="#FFFFFF"/>
+  <rect x="312" y="96" width="24" height="60" rx="12" fill="#FFFFFF"/>
+  <!-- Medical / Vital cross + check pulse inside calendar -->
+  <path d="M256 244V348" stroke="#0F766E" stroke-width="28" stroke-linecap="round"/>
+  <path d="M204 296H308" stroke="#0F766E" stroke-width="28" stroke-linecap="round"/>
+  <!-- Accent notification badge dot -->
+  <circle cx="384" cy="140" r="32" fill="#F59E0B" stroke="#0F766E" stroke-width="10"/>
+</svg>

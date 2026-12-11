@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { getMedicationDoseTimesForDate, addDaysISO } from '../src/utils/dateUtils.ts';
+import { isValidBackup } from '../src/utils/backupValidation.ts';
+const med = {active:true,startDate:'2026-12-09',endDate:'',weekdays:[],scheduleMode:'interval',intervalHours:8,startTime:'21:30',times:[]};
+test('interval continues after midnight',()=>{assert.deepEqual(getMedicationDoseTimesForDate(med,'2026-12-09'),['21:30']);assert.deepEqual(getMedicationDoseTimesForDate(med,'2026-12-10'),['05:30','13:30','21:30']);});
+test('inactive and out-of-range medication',()=>{assert.deepEqual(getMedicationDoseTimesForDate({...med,active:false},'2026-12-10'),[]);assert.deepEqual(getMedicationDoseTimesForDate(med,'2026-12-08'),[]);});
+test('fixed times sorted and unique',()=>assert.deepEqual(getMedicationDoseTimesForDate({...med,scheduleMode:'fixed_times',times:['20:00','08:00','08:00']},'2026-12-10'),['08:00','20:00']));
+test('date rollover',()=>assert.equal(addDaysISO('2026-12-31',1),'2027-01-01'));
+const backup={version:1,appointments:[],medications:[],events:[],doseLogs:{},settings:{soundEnabled:true,defaultReminderMinutes:10,snoozeMinutes:10,theme:'light'}};
+test('valid backup and malformed backup rejection',()=>{assert.equal(isValidBackup(backup),true);for(const x of [{},null,{...backup,medications:[{}]},{...backup,settings:{...backup.settings,snoozeMinutes:-1}}])assert.equal(isValidBackup(x),false);});
+import { formatTime12 } from '../src/utils/dateUtils.ts';
+test('AM/PM display including midnight and noon',()=>{for(const [a,b] of [['00:00','12:00 AM'],['08:30','08:30 AM'],['12:00','12:00 PM'],['21:30','09:30 PM']])assert.equal(formatTime12(a),b);});
+import { getMonthCalendarGrid } from '../src/utils/dateUtils.ts';
+test('monthly calendar includes year rollover and leap day',()=>{const dec=getMonthCalendarGrid(2026,11);assert.equal(dec.length,42);assert.equal(dec.filter(x=>x.inCurrentMonth).length,31);assert.ok(dec.some(x=>x.iso==='2027-01-01'));assert.equal(getMonthCalendarGrid(2028,1).filter(x=>x.inCurrentMonth).length,29);});

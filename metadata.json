@@ -1,0 +1,6 @@
+{
+  "name": "MiAgenda",
+  "description": "Agenda personal PWA para programar citas, medicamentos y eventos importantes con recordatorios locales.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
