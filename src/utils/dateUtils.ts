@@ -299,3 +299,25 @@ export function formatTime12(time: string): string {
   if (!/^\d{2}:\d{2}$/.test(time) || h > 23 || m > 59) return time;
   return `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
+
+
+export type AgendaPeriod = 'day' | 'week' | 'month' | 'year' | 'all';
+export function getPeriodBounds(date: string, period: AgendaPeriod): [string, string] {
+  const d = parseDateISO(date);
+  if (period === 'week') { const week = getWeekStrip(date); return [week[0].iso, week[6].iso]; }
+  if (period === 'month') return [formatDateISO(new Date(d.getFullYear(), d.getMonth(), 1)), formatDateISO(new Date(d.getFullYear(), d.getMonth()+1, 0))];
+  if (period === 'year') return [`${d.getFullYear()}-01-01`, `${d.getFullYear()}-12-31`];
+  return [date, date];
+}
+export function getOccurrencesForPeriod(date: string, period: AgendaPeriod, appointments: AppointmentEntry[], medications: MedicationEntry[], events: EventEntry[], doseLogs: DoseLogsMap, today = getTodayISO()): AgendaOccurrence[] {
+  let [start, end] = getPeriodBounds(date, period);
+  if (period === 'all') {
+    const dates = [date, today, ...appointments.map(a=>a.date), ...events.map(e=>e.date), ...medications.flatMap(m=>[m.startDate, m.endDate]), ...Object.keys(doseLogs).map(k=>k.split('::')[1])].filter((d): d is string => Boolean(d) && /^\d{4}-\d{2}-\d{2}$/.test(d!)).sort();
+    start = dates[0]; end = dates[dates.length-1];
+  }
+  const result: AgendaOccurrence[] = [];
+  for (let day = start; day <= end; day = addDaysISO(day, 1)) {
+    result.push(...getOccurrencesForDate(day, appointments, medications, events, doseLogs));
+  }
+  return result;
+}

@@ -21,6 +21,8 @@ import {
   formatLongDateES,
   formatMonthYearES,
   getMonthCalendarGrid,
+  getWeekStrip,
+  addDaysISO,
   getOccurrencesForDate,
   getTodayISO,
   parseDateISO,
@@ -53,13 +55,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onSetDoseStatus,
   onEditOccurrence,
 }) => {
+  const [monthly, setMonthly] = useState(true);
   const initialDt = parseDateISO(selectedDate);
   const [viewYear, setViewYear] = useState(initialDt.getFullYear());
   const [viewMonth, setViewMonth] = useState(initialDt.getMonth());
 
   const grid = useMemo(
-    () => getMonthCalendarGrid(viewYear, viewMonth),
-    [viewYear, viewMonth]
+    () => monthly ? getMonthCalendarGrid(viewYear, viewMonth) : getWeekStrip(selectedDate).map(d=>({...d,inCurrentMonth:true})),
+    [viewYear, viewMonth, monthly, selectedDate]
   );
 
   const dayCounts = useMemo(() => {
@@ -100,6 +103,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   );
 
   const goPrevMonth = () => {
+    if (!monthly) { onSelectDate(addDaysISO(selectedDate,-7)); return; }
     if (viewMonth === 0) {
       setViewMonth(11);
       setViewYear((y) => y - 1);
@@ -109,6 +113,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   };
 
   const goNextMonth = () => {
+    if (!monthly) { onSelectDate(addDaysISO(selectedDate,7)); return; }
     if (viewMonth === 11) {
       setViewMonth(0);
       setViewYear((y) => y + 1);
@@ -130,19 +135,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
-            Vista mensual
+            {monthly ? "Vista mensual" : "Vista semanal"}
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
-            {formatMonthYearES(viewYear, viewMonth)}
+            {monthly ? formatMonthYearES(viewYear, viewMonth) : formatLongDateES(selectedDate)}
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" aria-expanded={monthly} onClick={()=>{setViewYear(initialDt.getFullYear()); setViewMonth(initialDt.getMonth()); setMonthly(v=>!v);}} className="rounded-xl border px-3 py-2">{monthly ? "Minimizar · Semana" : "Desplegar · Mes"}</button>
           <button
             type="button"
             onClick={goPrevMonth}
             className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-            aria-label="Mes anterior"
+            aria-label={monthly ? "Mes anterior" : "Semana anterior"}
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -157,7 +163,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             type="button"
             onClick={goNextMonth}
             className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-            aria-label="Mes siguiente"
+            aria-label={monthly ? "Mes siguiente" : "Semana siguiente"}
           >
             <ChevronRight className="w-5 h-5" />
           </button>

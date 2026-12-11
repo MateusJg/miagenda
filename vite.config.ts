@@ -50,6 +50,7 @@ export default defineConfig(({mode}) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          cleanupOutdatedCaches: true,
           importScripts: ['sw-notifications.js'],
           runtimeCaching: [
             {

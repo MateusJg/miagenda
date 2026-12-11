@@ -1,16 +1,16 @@
 {
   "name": "miagenda",
   "private": true,
-  "version": "1.0.6",
+  "version": "1.1.1",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=localhost --open",
     "build": "vite build",
-    "build:pages": "vite build --mode pages --outDir docs",
     "preview": "vite preview",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "lint": "tsc --noEmit",
-    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.mjs",
+    "build:pages": "vite build --mode pages --outDir docs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.7",

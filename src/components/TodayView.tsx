@@ -29,6 +29,8 @@ import {
   formatLongDateES,
   formatReminderLabel,
   getOccurrencesForDate,
+  getOccurrencesForPeriod,
+  type AgendaPeriod,
   getTodayISO,
   getWeekStrip,
   getMonthCalendarGrid,
@@ -65,6 +67,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
 }) => {
   const [filter, setFilter] = useState<TypeFilter>('all');
   const [monthly, setMonthly] = useState(false);
+  const [period, setPeriod] = useState<AgendaPeriod>('day');
+  const periodLabels = {day:'Día',week:'Semana',month:'Mes',year:'Año',all:'Todas las fechas'};
   const [status, setStatus] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -79,14 +83,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
   };
   const allDayOccurrences = useMemo(
     () =>
-      getOccurrencesForDate(
-        selectedDate,
+      getOccurrencesForPeriod(
+        selectedDate, period,
         appointments,
         medications,
         events,
         doseLogs
       ),
-    [selectedDate, appointments, medications, events, doseLogs]
+    [selectedDate, period, appointments, medications, events, doseLogs]
   );
 
   const filteredOccurrences = useMemo(() => {
@@ -116,7 +120,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
       (o) =>
         !o.completed &&
         o.doseStatus !== 'skipped' &&
-        (selectedDate > todayISO || (selectedDate === todayISO && (o.allDay || o.time >= nowTime)))
+        (o.date > todayISO || (o.date === todayISO && (o.allDay || o.time >= nowTime)))
     );
     return {
       total: allDayOccurrences.length,
@@ -132,14 +136,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Summary Strip */}
-      <section aria-label="Resumen del día" className="space-y-4">
+      <section aria-label="Resumen del período" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
-              {selectedDate === todayISO ? 'Agenda de hoy' : 'Vista diaria'}
+              {period === 'day' && selectedDate === todayISO ? 'Agenda de hoy' : `Vista: ${periodLabels[period]}`}
             </p>
             <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
-              {formatLongDateES(selectedDate)}
+              {period === "all" ? "Todas las fechas" : period === "year" ? monthDate.getFullYear() : period === "month" ? formatMonthYearES(monthDate.getFullYear(), monthDate.getMonth()) : period === "week" ? `${weekStrip[0].iso} — ${weekStrip[6].iso}` : formatLongDateES(selectedDate)}
             </h1>
           </div>
 
@@ -154,12 +158,16 @@ export const TodayView: React.FC<TodayViewProps> = ({
           )}
         </div>
 
+        <div role="group" aria-label="Período de consulta" className="flex flex-wrap gap-2">
+          {(Object.keys(periodLabels) as AgendaPeriod[]).map(p => <button key={p} type="button" aria-pressed={period === p} onClick={()=>setPeriod(p)} className={`px-3 py-2 rounded-xl border text-sm ${period === p ? 'bg-teal-700 text-white' : 'border-slate-300 dark:border-slate-700'}`}>{periodLabels[p]}</button>)}
+        </div>
+        {period === 'all' && <p className="text-xs text-slate-500">Incluye todas las fechas registradas. Las recurrencias sin fin se muestran hasta la última fecha registrada, hoy o la fecha seleccionada, la que sea posterior.</p>}
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
           {[
             ['Actividades programadas', stats.total],
             ['Actividades pendientes', stats.pending],
             ['Actividades completadas', stats.completed],
-            ['Cumplimiento diario', stats.total ? `${Math.round(stats.completed / stats.total * 100)}%` : '—'],
+            ['Cumplimiento del período', stats.total ? `${Math.round(stats.completed / stats.total * 100)}%` : '—'],
           ].map(([label, value]) => (
             <div key={label} className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-5 py-4">
               <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
@@ -186,7 +194,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             {stats.nextPending ? (
               <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white truncate">
                 <span className="font-mono-tabular text-teal-700 dark:text-teal-400 mr-2">
-                  {stats.nextPending.allDay ? 'Todo el día' : formatTime12(stats.nextPending.time)}
+                  {stats.nextPending.date !== todayISO && `${stats.nextPending.date} · `}{stats.nextPending.allDay ? 'Todo el día' : formatTime12(stats.nextPending.time)}
                 </span>
                 {stats.nextPending.title}
               </p>
@@ -200,7 +208,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
       </section>
 
       <div className="flex items-center justify-between gap-2">
-        <button type="button" className="rounded-xl border border-slate-300 px-4 py-2" aria-expanded={monthly} onClick={() => setMonthly(v => !v)}>{monthly ? 'Contraer calendario · Semana' : 'Desplegar calendario · Mes'}</button>
+        <button type="button" className="rounded-xl border border-slate-300 px-4 py-2" aria-expanded={monthly} onClick={() => setMonthly(v => !v)}>{monthly ? 'Minimizar · Semana' : 'Desplegar calendario · Mes'}</button>
         <button type="button" className="rounded-xl border border-slate-300 px-4 py-2" onClick={() => onSelectDate(todayISO)}>Hoy</button>
       </div>
       {monthly ? <section aria-label="Calendario mensual" className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3">
@@ -218,7 +226,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               <span>{Number(cell.iso.slice(-2))}</span><div className="flex justify-center gap-1 mt-1 flex-wrap">{types.map((t,i) => occs.some(o => o.itemType === t) && <span key={t} className={`w-2 h-2 rounded-full ${['bg-blue-500','bg-teal-400','bg-amber-500'][i]}`} />)}{occs.length > 0 && occs.every(o => o.completed) && <span className="text-green-500 text-xs">✓</span>}{cell.iso < todayISO && occs.some(o => !o.completed && o.doseStatus !== 'skipped') && <span className="text-red-500 text-xs">!</span>}</div>
             </button>;
           })}
-        </div><p className="text-xs mt-3 text-slate-500">🔵 Citas · 🟢 Medicamentos · 🟠 Eventos · ✓ Completadas · ! Vencidas</p>
+        </div><button type="button" onClick={()=>setMonthly(false)} className="mt-3 rounded-xl border px-4 py-2">Minimizar calendario</button><p className="text-xs mt-3 text-slate-500">🔵 Citas · 🟢 Medicamentos · 🟠 Eventos · ✓ Completadas · ! Vencidas</p>
       </section> : (
       <section
         aria-label="Selector semanal de fechas"
@@ -322,7 +330,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar cita, dosis o evento..."
-            aria-label="Buscar en la agenda del día"
+            aria-label="Buscar en la agenda del período"
             className="w-full min-h-[42px] pl-10 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-2 focus:outline-teal-600"
           />
         </div>
@@ -330,7 +338,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
       {/* Chronological Agenda List */}
       <section
-        aria-label="Lista cronológica del día"
+        aria-label="Lista cronológica del período"
         className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 overflow-hidden"
       >
         {filteredOccurrences.length === 0 ? (
@@ -344,7 +352,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800/80">
-            {filteredOccurrences.map((occ) => {
+            {filteredOccurrences.map((occ, index) => {
               const Icon =
                 occ.itemType === 'medication'
                   ? Pill
@@ -363,8 +371,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
               const isDone = occ.completed || isSkipped;
 
               return (
+                <React.Fragment key={occ.occurrenceKey}>
+                {(index === 0 || filteredOccurrences[index-1].date !== occ.date) && <li className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-sm font-semibold">{formatLongDateES(occ.date)}</li>}
                 <li
-                  key={occ.occurrenceKey}
                   className={`px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/30 ${
                     isDone ? 'opacity-65' : ''
                   }`}
@@ -514,6 +523,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     <button type="button" aria-label={`Eliminar ${occ.title}`} className="p-2 text-red-600" onClick={() => { if (window.confirm(occ.itemType === "medication" ? "¿Eliminar todo el tratamiento y sus recordatorios futuros?" : "¿Eliminar esta actividad?")) onDeleteEntry(occ.itemType, occ.itemId); }}><Trash2 className="w-4 h-4" /></button>
                   </div>
                 </li>
+                </React.Fragment>
               );
             })}
           </ul>

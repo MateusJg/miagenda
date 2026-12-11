@@ -49,6 +49,8 @@ export default function App() {
   const [editingTarget, setEditingTarget] = useState<EditingTarget>(null);
 
   const storage = useAgendaStorage();
+  const [saveNotice, setSaveNotice] = useState('');
+  const [diagnostic, setDiagnostic] = useState('Sin operaciones en esta sesión.');
 
   const handleConfirmOccurrence = useCallback(
     (itemType: EntryType, itemId: string, date: string, time: string) => {
@@ -89,6 +91,8 @@ export default function App() {
   const openCreateModal = useCallback(
     (type: EntryType = 'appointment', dateISO?: string) => {
       setProgramOpen(false);
+      setDiagnostic('Formulario abierto: ' + type);
+      setSaveNotice('');
       setEditingTarget(null);
       setModalInitialType(type);
       setModalInitialDate(dateISO || selectedDate);
@@ -151,7 +155,7 @@ export default function App() {
             onClick={() => setActiveView('today')}
             className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 text-left"
           >
-            MiAgenda
+            MiAgenda <span className="text-[10px] font-normal text-slate-500">v1.1.1</span>
           </button>
 
           {/* Zone 2: 4 clean single-line text nav links (Desktop) */}
@@ -260,6 +264,9 @@ export default function App() {
           </div>
         </div>
 
+        <p className="text-xs text-slate-500 mb-2">Registros guardados (todas las fechas): {storage.appointments.length} citas · {storage.events.length} eventos · {storage.medications.length} medicamentos</p>
+        {saveNotice && <div role="status" className="fixed top-16 right-3 left-3 sm:left-auto z-[60] p-4 rounded-xl shadow-lg bg-teal-800 text-white">{saveNotice} <button onClick={() => setSaveNotice('')} aria-label="Cerrar mensaje">×</button></div>}
+        <details className="text-xs text-slate-500 mb-2"><summary>Diagnóstico de guardado · v1.1.1</summary><p role="status">{diagnostic}</p><p>Registros en memoria: {storage.appointments.length} / {storage.events.length} / {storage.medications.length} (citas / eventos / medicamentos).</p></details>
         {/* Active View */}
         {activeView === 'today' && (
           <TodayView
@@ -363,19 +370,19 @@ export default function App() {
         defaultReminderMinutes={storage.settings.defaultReminderMinutes}
         editingTarget={editingTarget}
         onClose={() => setModalOpen(false)}
-        onSaveAppointment={storage.upsertAppointment}
-        onSaveMedication={storage.upsertMedication}
-        onSaveEvent={storage.upsertEvent}
+        onSaveAppointment={async (entry) => { setDiagnostic('Guardando: ' + entry.type); try { await storage.upsertAppointment(entry); setDiagnostic('Escritura verificada: ' + entry.type + ' · ' + entry.id); } catch (error) { setDiagnostic('Error: ' + String(error)); throw error; } setSelectedDate(entry.date); setActiveView('today'); setSaveNotice('Registro guardado correctamente.'); }}
+        onSaveMedication={async (entry) => { setDiagnostic('Guardando: ' + entry.type); try { await storage.upsertMedication(entry); setDiagnostic('Escritura verificada: ' + entry.type + ' · ' + entry.id); } catch (error) { setDiagnostic('Error: ' + String(error)); throw error; } setSelectedDate(entry.startDate); setActiveView('today'); setSaveNotice('Registro guardado correctamente.'); }}
+        onSaveEvent={async (entry) => { setDiagnostic('Guardando: ' + entry.type); try { await storage.upsertEvent(entry); setDiagnostic('Escritura verificada: ' + entry.type + ' · ' + entry.id); } catch (error) { setDiagnostic('Error: ' + String(error)); throw error; } setSelectedDate(entry.date); setActiveView('today'); setSaveNotice('Registro guardado correctamente.'); }}
         onDelete={handleDeleteEntry}
       />
 
-      <ActiveAlertBanner
+      {!modalOpen && <ActiveAlertBanner
         alerts={scheduler.activeAlerts}
         snoozeMinutes={storage.settings.snoozeMinutes}
         onConfirm={scheduler.confirmAlert}
         onSnooze={scheduler.snoozeAlert}
         onDismiss={scheduler.dismissAlert}
-      />
+      />}
 
       <OfflineIndicator />
     </div>

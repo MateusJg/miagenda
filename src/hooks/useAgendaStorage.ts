@@ -1,3 +1,5 @@
+import { createAgendaStore, chooseSnapshot, SNAPSHOT_KEY, type Snapshot } from '../utils/agendaStore';
+import { upsertEntry } from '../utils/entryValidation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createInitialSeedData, DEFAULT_SETTINGS } from '../data/defaultData';
 import {
@@ -34,219 +36,94 @@ const KEYS = {
 };
 
 const ALL_KEYS = Object.values(KEYS);
-
-function readStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
+const defaults: Snapshot = {
+  [KEYS.SEEDED]: '1', [KEYS.APPOINTMENTS]: [], [KEYS.MEDICATIONS]: [], [KEYS.EVENTS]: [],
+  [KEYS.DOSE_LOGS]: {}, [KEYS.SNOOZES]: [], [KEYS.NOTIF_LOGS]: [], [KEYS.TRIGGERED]: {}, [KEYS.SETTINGS]: DEFAULT_SETTINGS,
+};
+function readLocal(key: string): unknown {
+  try { const raw = localStorage.getItem(key); return raw === null ? undefined : JSON.parse(raw); } catch { return undefined; }
 }
-
-function writeStorage<T>(key: string, value: T): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-const demoIds = new Set(['appt-seed-1', 'appt-seed-2', 'med-seed-1', 'med-seed-2', 'event-seed-1']);
-function withoutExamples<T extends { id: string }>(items: T[]): T[] {
-  return items.filter(item => !demoIds.has(item.id));
-}
-
-function initializeData() {
-  let alreadySeeded: string | null = null;
-  try { alreadySeeded = localStorage.getItem(KEYS.SEEDED); } catch { /* storage unavailable */ }
-  if (!alreadySeeded) {
-    const seed = createInitialSeedData();
-    writeStorage(KEYS.APPOINTMENTS, seed.appointments);
-    writeStorage(KEYS.MEDICATIONS, seed.medications);
-    writeStorage(KEYS.EVENTS, seed.events);
-    try {
-      localStorage.setItem(KEYS.SEEDED, '1');
-    } catch {
-      // Ignore
-    }
-    return { ...seed, wasSeededNow: true };
-  }
-  return {
-    appointments: withoutExamples(readStorage<AppointmentEntry[]>(KEYS.APPOINTMENTS, [])),
-    medications: withoutExamples(readStorage<MedicationEntry[]>(KEYS.MEDICATIONS, [])),
-    events: withoutExamples(readStorage<EventEntry[]>(KEYS.EVENTS, [])),
-    wasSeededNow: false,
-  };
-}
-
 export function useAgendaStorage() {
-  const [initial] = useState(initializeData);
-  const [appointments, setAppointments] = useState<AppointmentEntry[]>(initial.appointments);
-  const [medications, setMedications] = useState<MedicationEntry[]>(initial.medications);
-  const [events, setEvents] = useState<EventEntry[]>(initial.events);
-  const [doseLogs, setDoseLogs] = useState<DoseLogsMap>(() =>
-    readStorage<DoseLogsMap>(KEYS.DOSE_LOGS, {})
-  );
-  const [snoozes, setSnoozes] = useState<SnoozeItem[]>(() =>
-    readStorage<SnoozeItem[]>(KEYS.SNOOZES, [])
-  );
-  const [notificationLogs, setNotificationLogs] = useState<NotificationLogItem[]>(() =>
-    readStorage<NotificationLogItem[]>(KEYS.NOTIF_LOGS, [])
-  );
-  const [triggeredKeys, setTriggeredKeys] = useState<Record<string, number>>(() =>
-    readStorage<Record<string, number>>(KEYS.TRIGGERED, {})
-  );
-  const [settings, setSettings] = useState<AppSettings>(() =>
-    readStorage<AppSettings>(KEYS.SETTINGS, DEFAULT_SETTINGS)
-  );
-
-  const [storageInfo, setStorageInfo] = useState<DeviceStorageInfo>({
-    idbActive: false,
-    supportedPersist: false,
-    persisted: false,
-    usageBytes: null,
-    quotaBytes: null,
-    lastSavedAt: null,
-  });
-
-  const idbReadyRef = useRef(false);
+  const [snapshot, setSnapshot] = useState<Snapshot>(defaults);
+  const store = useRef<ReturnType<typeof createAgendaStore> | null>(null);
   const [ready, setReady] = useState(false);
-
+  const [storageInfo, setStorageInfo] = useState<DeviceStorageInfo>({idbActive:false,supportedPersist:false,persisted:false,usageBytes:null,quotaBytes:null,lastSavedAt:null});
   const refreshMetrics = useCallback(async (idbActive: boolean, savedAt?: string) => {
     const metrics = await getDeviceStorageMetrics();
-    setStorageInfo((prev) => ({
-      ...metrics,
-      idbActive,
-      lastSavedAt: savedAt ?? prev.lastSavedAt,
-    }));
+    setStorageInfo(prev => ({...metrics,idbActive,lastSavedAt:savedAt ?? prev.lastSavedAt}));
   }, []);
-
-  // Hydrate from IndexedDB on startup (protects against iOS Safari 7-day localStorage eviction)
   useEffect(() => {
     let cancelled = false;
-
-    const hydrate = async () => {
-      const idbData = await idbGetAll(ALL_KEYS);
+    void (async () => {
+      const remote = await idbGetAll([...ALL_KEYS, SNAPSHOT_KEY]);
       if (cancelled) return;
-
-      const idbAvailable = idbData !== null;
-
-      if (idbData && idbData[KEYS.SEEDED] && initial.wasSeededNow) {
-        // localStorage was wiped while IndexedDB survived -> restore from IndexedDB
-        if (Array.isArray(idbData[KEYS.APPOINTMENTS])) {
-          const appts = withoutExamples(idbData[KEYS.APPOINTMENTS] as AppointmentEntry[]);
-          setAppointments(appts);
-          writeStorage(KEYS.APPOINTMENTS, appts);
-        }
-        if (Array.isArray(idbData[KEYS.MEDICATIONS])) {
-          const meds = withoutExamples(idbData[KEYS.MEDICATIONS] as MedicationEntry[]);
-          setMedications(meds);
-          writeStorage(KEYS.MEDICATIONS, meds);
-        }
-        if (Array.isArray(idbData[KEYS.EVENTS])) {
-          const evs = withoutExamples(idbData[KEYS.EVENTS] as EventEntry[]);
-          setEvents(evs);
-          writeStorage(KEYS.EVENTS, evs);
-        }
-        if (idbData[KEYS.DOSE_LOGS] && typeof idbData[KEYS.DOSE_LOGS] === 'object') {
-          const logs = idbData[KEYS.DOSE_LOGS] as DoseLogsMap;
-          setDoseLogs(logs);
-          writeStorage(KEYS.DOSE_LOGS, logs);
-        }
-        if (Array.isArray(idbData[KEYS.SNOOZES])) {
-          const snz = idbData[KEYS.SNOOZES] as SnoozeItem[];
-          setSnoozes(snz);
-          writeStorage(KEYS.SNOOZES, snz);
-        }
-        if (Array.isArray(idbData[KEYS.NOTIF_LOGS])) {
-          const nlogs = idbData[KEYS.NOTIF_LOGS] as NotificationLogItem[];
-          setNotificationLogs(nlogs);
-          writeStorage(KEYS.NOTIF_LOGS, nlogs);
-        }
-        if (idbData[KEYS.TRIGGERED] && typeof idbData[KEYS.TRIGGERED] === 'object') {
-          const trig = idbData[KEYS.TRIGGERED] as Record<string, number>;
-          setTriggeredKeys(trig);
-          writeStorage(KEYS.TRIGGERED, trig);
-        }
-        if (idbData[KEYS.SETTINGS] && typeof idbData[KEYS.SETTINGS] === 'object') {
-          const st = idbData[KEYS.SETTINGS] as AppSettings;
-          setSettings(st);
-          writeStorage(KEYS.SETTINGS, st);
-        }
-      } else if (idbAvailable) {
-        // Sync initial state into IndexedDB
-        await idbSetMany({
-          [KEYS.SEEDED]: '1',
-          [KEYS.APPOINTMENTS]: initial.appointments,
-          [KEYS.MEDICATIONS]: initial.medications,
-          [KEYS.EVENTS]: initial.events,
-          [KEYS.DOSE_LOGS]: readStorage<DoseLogsMap>(KEYS.DOSE_LOGS, {}),
-          [KEYS.SNOOZES]: readStorage<SnoozeItem[]>(KEYS.SNOOZES, []),
-          [KEYS.NOTIF_LOGS]: readStorage<NotificationLogItem[]>(KEYS.NOTIF_LOGS, []),
-          [KEYS.TRIGGERED]: readStorage<Record<string, number>>(KEYS.TRIGGERED, {}),
-          [KEYS.SETTINGS]: readStorage<AppSettings>(KEYS.SETTINGS, DEFAULT_SETTINGS),
-        });
+      const local = Object.fromEntries(ALL_KEYS.map(k => [k,readLocal(k)]));
+      const existing = readLocal(SNAPSHOT_KEY) as Snapshot | undefined;
+      const remoteSnapshot = remote?.[SNAPSHOT_KEY] as Snapshot | undefined;
+      const migrated = {...defaults,...chooseSnapshot(existing ?? (remoteSnapshot ? {} : local), remoteSnapshot ?? remote ?? {}, ALL_KEYS)};
+      for (const k of ALL_KEYS) if (migrated[k] == null) migrated[k] = defaults[k];
+      for (const k of [KEYS.APPOINTMENTS,KEYS.MEDICATIONS,KEYS.EVENTS]) {
+        migrated[k] = Array.isArray(migrated[k]) ? (migrated[k] as {id:string}[]).filter(x => x && !['appt-seed-1','appt-seed-2','med-seed-1','med-seed-2','event-seed-1'].includes(x.id)) : [];
       }
-
-      if (cancelled) return;
-      idbReadyRef.current = true;
-      try { localStorage.setItem(KEYS.SEEDED, '1'); } catch { /* unavailable */ }
-      setReady(true);
-      await refreshMetrics(idbAvailable, new Date().toISOString());
-    };
-
-    void hydrate();
-    return () => {
-      cancelled = true;
-    };
-  }, [initial, refreshMetrics]);
-
-  const persistKey = useCallback(
-    <T,>(key: string, value: T) => {
-      if (!idbReadyRef.current) return;
-      writeStorage(key, value);
-      if (idbReadyRef.current) {
-        void idbSet(key, value).then((ok) => {
-          if (ok) {
-            void refreshMetrics(true, new Date().toISOString());
-          }
-        });
-      }
-    },
-    [refreshMetrics, ready]
-  );
-
-  useEffect(() => persistKey(KEYS.APPOINTMENTS, appointments), [appointments, persistKey, ready]);
-  useEffect(() => persistKey(KEYS.MEDICATIONS, medications), [medications, persistKey, ready]);
-  useEffect(() => persistKey(KEYS.EVENTS, events), [events, persistKey, ready]);
-  useEffect(() => persistKey(KEYS.DOSE_LOGS, doseLogs), [doseLogs, persistKey]);
-  useEffect(() => persistKey(KEYS.SNOOZES, snoozes), [snoozes, persistKey]);
-  useEffect(() => persistKey(KEYS.NOTIF_LOGS, notificationLogs), [notificationLogs, persistKey]);
-  useEffect(() => persistKey(KEYS.TRIGGERED, triggeredKeys), [triggeredKeys, persistKey]);
-
+      const engine = createAgendaStore(migrated, localStorage, async next => {
+        const ok = await idbSetMany({...next,[SNAPSHOT_KEY]:next});
+        if (!cancelled) void refreshMetrics(ok,new Date().toISOString());
+        return ok;
+      });
+      store.current = engine;
+      setSnapshot(migrated); setReady(true);
+      void refreshMetrics(remote !== null);
+    })().catch(error => { console.error('MiAgenda: almacenamiento',error); });
+    return () => { cancelled = true; };
+  }, [refreshMetrics]);
   useEffect(() => {
-    persistKey(KEYS.SETTINGS, settings);
-    if (settings.theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [settings, persistKey]);
-
+    const sync = (event: StorageEvent) => {
+      if (event.key === SNAPSHOT_KEY && event.newValue && store.current) {
+        try { setSnapshot({...store.current.get()}); } catch (error) { console.error('[MiAgenda 1.1.1] sincronización', error); }
+      }
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+  const commit = useCallback((patch: Snapshot) => {
+    if (!store.current) throw new Error('El almacenamiento aún no está listo.');
+    const next = store.current.commit(patch); setSnapshot(next);
+    console.info('[MiAgenda 1.1.1] escritura verificada', { claves: Object.keys(patch), citas: (next[KEYS.APPOINTMENTS] as unknown[]).length, eventos: (next[KEYS.EVENTS] as unknown[]).length, medicamentos: (next[KEYS.MEDICATIONS] as unknown[]).length });
+  }, []);
+  function setter<T>(key: string) {
+    return (value: T | ((prev:T)=>T)) => {
+      if (!store.current) throw new Error('El almacenamiento aún no está listo.');
+      const prev = store.current.get()[key] as T;
+      commit({[key]: typeof value === 'function' ? (value as (p:T)=>T)(prev) : value});
+    };
+  }
+  const appointments = snapshot[KEYS.APPOINTMENTS] as AppointmentEntry[];
+  const setAppointments = useCallback(setter<AppointmentEntry[]>(KEYS.APPOINTMENTS), [commit]);
+  const medications = snapshot[KEYS.MEDICATIONS] as MedicationEntry[];
+  const setMedications = useCallback(setter<MedicationEntry[]>(KEYS.MEDICATIONS), [commit]);
+  const events = snapshot[KEYS.EVENTS] as EventEntry[];
+  const setEvents = useCallback(setter<EventEntry[]>(KEYS.EVENTS), [commit]);
+  const doseLogs = snapshot[KEYS.DOSE_LOGS] as DoseLogsMap;
+  const setDoseLogs = useCallback(setter<DoseLogsMap>(KEYS.DOSE_LOGS), [commit]);
+  const snoozes = snapshot[KEYS.SNOOZES] as SnoozeItem[];
+  const setSnoozes = useCallback(setter<SnoozeItem[]>(KEYS.SNOOZES), [commit]);
+  const notificationLogs = snapshot[KEYS.NOTIF_LOGS] as NotificationLogItem[];
+  const setNotificationLogs = useCallback(setter<NotificationLogItem[]>(KEYS.NOTIF_LOGS), [commit]);
+  const triggeredKeys = snapshot[KEYS.TRIGGERED] as Record<string, number>;
+  const setTriggeredKeys = useCallback(setter<Record<string, number>>(KEYS.TRIGGERED), [commit]);
+  const settings = snapshot[KEYS.SETTINGS] as AppSettings;
+  const setSettings = useCallback(setter<AppSettings>(KEYS.SETTINGS), [commit]);
+  useEffect(() => { document.documentElement.classList.toggle('dark', settings.theme === 'dark'); }, [settings.theme]);
   const requestDevicePersistence = useCallback(async () => {
     const granted = await requestPersistentDeviceStorage();
     await refreshMetrics(storageInfo.idbActive);
     return granted;
   }, [refreshMetrics, storageInfo.idbActive]);
 
-  const upsertAppointment = useCallback((entry: AppointmentEntry) => {
-    setAppointments((prev) => {
-      const exists = prev.some((a) => a.id === entry.id);
-      return exists ? prev.map((a) => (a.id === entry.id ? entry : a)) : [entry, ...prev];
-    });
-  }, []);
+  const upsertAppointment = useCallback(async (entry: AppointmentEntry) => {
+    setAppointments(prev => upsertEntry(prev, entry));
+    if (!(store.current?.get()[KEYS.APPOINTMENTS] as {id:string}[] | undefined)?.some(item => item.id === entry.id)) throw new Error("No se encontró el registro después de guardar.");
+  }, [setAppointments]);
 
   const deleteAppointment = useCallback((id: string) => {
     setAppointments((prev) => prev.filter((a) => a.id !== id));
@@ -258,12 +135,10 @@ export function useAgendaStorage() {
     );
   }, []);
 
-  const upsertMedication = useCallback((entry: MedicationEntry) => {
-    setMedications((prev) => {
-      const exists = prev.some((m) => m.id === entry.id);
-      return exists ? prev.map((m) => (m.id === entry.id ? entry : m)) : [entry, ...prev];
-    });
-  }, []);
+  const upsertMedication = useCallback(async (entry: MedicationEntry) => {
+    setMedications(prev => upsertEntry(prev, entry));
+    if (!(store.current?.get()[KEYS.MEDICATIONS] as {id:string}[] | undefined)?.some(item => item.id === entry.id)) throw new Error("No se encontró el registro después de guardar.");
+  }, [setMedications]);
 
   const deleteMedication = useCallback((id: string) => {
     setMedications((prev) => prev.filter((m) => m.id !== id));
@@ -292,12 +167,10 @@ export function useAgendaStorage() {
     []
   );
 
-  const upsertEvent = useCallback((entry: EventEntry) => {
-    setEvents((prev) => {
-      const exists = prev.some((e) => e.id === entry.id);
-      return exists ? prev.map((e) => (e.id === entry.id ? entry : e)) : [entry, ...prev];
-    });
-  }, []);
+  const upsertEvent = useCallback(async (entry: EventEntry) => {
+    setEvents(prev => upsertEntry(prev, entry));
+    if (!(store.current?.get()[KEYS.EVENTS] as {id:string}[] | undefined)?.some(item => item.id === entry.id)) throw new Error("No se encontró el registro después de guardar.");
+  }, [setEvents]);
 
   const deleteEvent = useCallback((id: string) => {
     setEvents((prev) => prev.filter((e) => e.id !== id));
@@ -362,23 +235,15 @@ export function useAgendaStorage() {
     try {
       const parsed = JSON.parse(rawJson);
       if (!isValidBackup(parsed)) return false;
-      setSnoozes([]);
-      setTriggeredKeys({});
-      setNotificationLogs([]);
-      if (Array.isArray(parsed.appointments)) setAppointments(parsed.appointments);
-      if (Array.isArray(parsed.medications)) setMedications(parsed.medications);
-      if (Array.isArray(parsed.events)) setEvents(parsed.events);
-      if (parsed.doseLogs && typeof parsed.doseLogs === 'object') {
-        setDoseLogs(parsed.doseLogs);
-      }
-      if (parsed.settings && typeof parsed.settings === 'object') {
-        setSettings((prev) => ({ ...prev, ...parsed.settings }));
-      }
+      commit({[KEYS.SNOOZES]: [], [KEYS.TRIGGERED]: {}, [KEYS.NOTIF_LOGS]: [],
+        [KEYS.APPOINTMENTS]: parsed.appointments, [KEYS.MEDICATIONS]: parsed.medications,
+        [KEYS.EVENTS]: parsed.events, [KEYS.DOSE_LOGS]: parsed.doseLogs,
+        [KEYS.SETTINGS]: {...DEFAULT_SETTINGS,...parsed.settings}});
       return true;
     } catch {
       return false;
     }
-  }, []);
+  }, [commit]);
 
   return {
     ready,

@@ -1,5 +1,6 @@
+import { validDate, validTime } from '../utils/entryValidation';
 import TimeInput from './TimeInput';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import {
   AppointmentEntry,
@@ -24,9 +25,9 @@ interface EntryModalProps {
   defaultReminderMinutes: ReminderOffset;
   editingTarget: EditingTarget;
   onClose: () => void;
-  onSaveAppointment: (entry: AppointmentEntry) => void;
-  onSaveMedication: (entry: MedicationEntry) => void;
-  onSaveEvent: (entry: EventEntry) => void;
+  onSaveAppointment: (entry: AppointmentEntry) => Promise<void>;
+  onSaveMedication: (entry: MedicationEntry) => Promise<void>;
+  onSaveEvent: (entry: EventEntry) => Promise<void>;
   onDelete: (type: EntryType, id: string) => void;
 }
 
@@ -93,6 +94,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const [endDate, setEndDate] = useState('');
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [errorMsg, setErrorMsg] = useState('');
+  const [saving, setSaving] = useState(false);
+  const submitting = useRef(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -182,8 +185,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.SyntheticEvent) => {
+    e?.preventDefault();
+    e?.stopPropagation();
     const cleanTitle = title.trim();
     if (!cleanTitle) {
       setErrorMsg(
@@ -194,13 +198,20 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       return;
     }
 
+    if (submitting.current) return;
+    if (entryType !== 'medication' && (!validDate(date) || (!(entryType === 'event' && allDay) && !validTime(time)))) {
+      setErrorMsg('Selecciona una fecha y hora válidas.'); return;
+    }
+    submitting.current = true; setSaving(true); setErrorMsg('');
+    console.info('[MiAgenda 1.1.1] inicio de guardado', { tipo: entryType, edicion: Boolean(editingTarget) });
+    try {
     const nowIso = new Date().toISOString();
 
     if (entryType === 'appointment') {
       const existing =
         editingTarget?.type === 'appointment' ? editingTarget.entry : null;
-      onSaveAppointment({
-        id: existing ? existing.id : `appt-${Date.now()}`,
+      await onSaveAppointment({
+        id: existing ? existing.id : `appt-${crypto.randomUUID()}`,
         type: 'appointment',
         title: cleanTitle,
         date,
@@ -227,8 +238,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
       const existing =
         editingTarget?.type === 'medication' ? editingTarget.entry : null;
-      onSaveMedication({
-        id: existing ? existing.id : `med-${Date.now()}`,
+      await onSaveMedication({
+        id: existing ? existing.id : `med-${crypto.randomUUID()}`,
         type: 'medication',
         name: cleanTitle,
         dosage: cleanDosage,
@@ -250,8 +261,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     }
 
     const existing = editingTarget?.type === 'event' ? editingTarget.entry : null;
-    onSaveEvent({
-      id: existing ? existing.id : `event-${Date.now()}`,
+    await onSaveEvent({
+      id: existing ? existing.id : `event-${crypto.randomUUID()}`,
       type: 'event',
       title: cleanTitle,
       date,
@@ -266,11 +277,12 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       createdAt: existing ? existing.createdAt : nowIso,
     });
     onClose();
+    } catch (error) { console.error('[MiAgenda 1.1.1] fallo de guardado', error); setErrorMsg(error instanceof Error ? error.message : "No se pudo guardar. Intenta nuevamente."); } finally { submitting.current = false; setSaving(false); }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-xs sm:p-4"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-xs sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="entry-modal-title"
@@ -285,7 +297,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={onClose} disabled={saving}
             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             aria-label="Cerrar ventana"
           >
@@ -293,7 +305,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form noValidate onSubmit={handleSubmit} className="p-6 space-y-5">
           {errorMsg && (
             <p className="text-sm text-red-600 dark:text-red-400 font-medium" role="alert">
               {errorMsg}
@@ -675,6 +687,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                 type="button"
                 onClick={() => {
                   if (!window.confirm(editingTarget.type === "medication" ? "¿Eliminar todo el tratamiento y sus recordatorios futuros?" : "¿Eliminar esta actividad?")) return;
+                  if (saving) return;
                   onDelete(editingTarget.type, editingTarget.entry.id);
                   onClose();
                 }}
@@ -690,16 +703,16 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={onClose} disabled={saving}
                 className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
               >
                 Cancelar
               </button>
               <button
-                type="submit"
+                type="button" onClick={handleSubmit} disabled={saving}
                 className="min-h-[44px] px-5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium transition-colors"
               >
-                {editingTarget ? 'Guardar cambios' : 'Guardar'}
+                {saving ? 'Guardando…' : editingTarget ? 'Guardar cambios' : 'Guardar'}
               </button>
             </div>
           </div>
