@@ -1,6 +1,7 @@
 export type EntryType = 'appointment' | 'medication' | 'event';
 
-export type ReminderOffset = 0 | 5 | 10 | 15 | 30 | 60 | 1440;
+export type ReminderOffset = 0 | 5 | 10 | 15 | 30 | 60 | 1440 | 4320 | 10080 | 43200;
+export type EventRepeat = "none" | "daily" | "weekly" | "monthly" | "yearly";
 
 export type MedicationScheduleMode = 'fixed_times' | 'interval';
 
@@ -47,6 +48,9 @@ export interface EventEntry {
   allDay: boolean;
   priority: 'normal' | 'high';
   repeatYearly: boolean;
+  repeat?: EventRepeat;
+  reminderTime?: string;
+  completedDates?: string[];
   location: string;
   notes: string;
   reminderMinutes: ReminderOffset;
@@ -111,6 +115,7 @@ export interface AgendaOccurrence {
   date: string;
   time: string; // 'HH:mm' or '00:00' for all-day
   allDay?: boolean;
+  reminderTime?: string;
   title: string;
   subtitle: string;
   metaParts: string[];

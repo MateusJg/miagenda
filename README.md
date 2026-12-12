@@ -1,6 +1,6 @@
 # MiAgenda
 
-**Versión 1.1.1** · Agenda personal instalable en español para citas, medicamentos y eventos.
+**Versión 1.1.2** · Agenda personal instalable en español para citas, medicamentos y eventos.
 
 [Abre MiAgenda en GitHub Pages](https://mateusjg.github.io/miagenda/). No requiere una cuenta ni un servidor de aplicación.
 
@@ -11,7 +11,14 @@
 - En **Hoy** y **Calendario**, puedes desplegar el mes y volver a la semana con **Minimizar · Semana**. Puedes seleccionar una fecha para consultar sus actividades.
 - **Todas las fechas** muestra desde la primera fecha registrada hasta la más tardía entre hoy, la fecha seleccionada y las fechas registradas. Las recurrencias indefinidas no se expanden infinitamente.
 - En **Avisos** puedes probar una notificación local y exportar o importar respaldos JSON. También puedes posponer o confirmar los avisos desde la agenda.
-- La versión 1.1.1 verifica el guardado antes de cerrar el formulario y oculta las alertas mientras editas. Si guardas desde **Hoy**, el período se mantiene y la selección salta a la fecha del registro.
+- La versión 1.1.2 verifica el guardado antes de cerrar el formulario y oculta las alertas mientras editas. Si guardas desde **Hoy**, el período se mantiene y la selección salta a la fecha del registro.
+
+## Novedades 1.1.2
+
+- Duración estimada de la cita y opciones «Recordarme antes» de la cita, evento o toma, incluidos 3 días, 1 semana y 30 días.
+- Eventos de todo el día: sin hora de evento, con hora de referencia configurable para calcular el aviso (09:00 por defecto).
+- Repetición nunca, diaria, semanal, mensual o anual. Si un mes no tiene el día elegido, se omite esa ocurrencia; también el 29 de febrero en años no bisiestos.
+- El cumplimiento de eventos recurrentes se registra por fecha. Se conservan eventos anuales anteriores y las claves de almacenamiento.
 
 ## Instalar
 

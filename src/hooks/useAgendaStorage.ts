@@ -1,3 +1,4 @@
+import { eventRepeat, eventCompleted, getTodayISO as todayForEvent } from '../utils/dateUtils';
 import { createAgendaStore, chooseSnapshot, SNAPSHOT_KEY, type Snapshot } from '../utils/agendaStore';
 import { upsertEntry } from '../utils/entryValidation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -79,7 +80,7 @@ export function useAgendaStorage() {
   useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (event.key === SNAPSHOT_KEY && event.newValue && store.current) {
-        try { setSnapshot({...store.current.get()}); } catch (error) { console.error('[MiAgenda 1.1.1] sincronización', error); }
+        try { setSnapshot({...store.current.get()}); } catch (error) { console.error('[MiAgenda 1.1.2] sincronización', error); }
       }
     };
     window.addEventListener('storage', sync);
@@ -88,7 +89,7 @@ export function useAgendaStorage() {
   const commit = useCallback((patch: Snapshot) => {
     if (!store.current) throw new Error('El almacenamiento aún no está listo.');
     const next = store.current.commit(patch); setSnapshot(next);
-    console.info('[MiAgenda 1.1.1] escritura verificada', { claves: Object.keys(patch), citas: (next[KEYS.APPOINTMENTS] as unknown[]).length, eventos: (next[KEYS.EVENTS] as unknown[]).length, medicamentos: (next[KEYS.MEDICATIONS] as unknown[]).length });
+    console.info('[MiAgenda 1.1.2] escritura verificada', { claves: Object.keys(patch), citas: (next[KEYS.APPOINTMENTS] as unknown[]).length, eventos: (next[KEYS.EVENTS] as unknown[]).length, medicamentos: (next[KEYS.MEDICATIONS] as unknown[]).length });
   }, []);
   function setter<T>(key: string) {
     return (value: T | ((prev:T)=>T)) => {
@@ -176,9 +177,9 @@ export function useAgendaStorage() {
     setEvents((prev) => prev.filter((e) => e.id !== id));
   }, []);
 
-  const toggleEventComplete = useCallback((id: string) => {
+  const toggleEventComplete = useCallback((id: string, date = todayForEvent()) => {
     setEvents((prev) =>
-      prev.map((e) => (e.id === id ? { ...e, completed: !e.completed } : e))
+      prev.map(e => { if(e.id !== id) return e; if(eventRepeat(e) === 'none') return {...e, completed: !e.completed}; const dates = e.completedDates ?? (e.completed ? [e.date] : []); return {...e, completedDates: eventCompleted(e,date) ? dates.filter(d=>d!==date) : [...dates,date]}; })
     );
   }, []);
 

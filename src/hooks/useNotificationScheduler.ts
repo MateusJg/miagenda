@@ -1,4 +1,4 @@
-import { formatTime12 } from '../utils/dateUtils';
+import { formatTime12, addDaysISO } from '../utils/dateUtils';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActiveAlert,
@@ -278,14 +278,8 @@ export function useNotificationScheduler({
         }
       }
 
-      // 2. Check today's occurrences (and tomorrow's if 1-day-before reminder)
-      const tomorrowDate = new Date();
-      tomorrowDate.setDate(tomorrowDate.getDate() + 1);
-      const tomorrowISO = `${tomorrowDate.getFullYear()}-${String(
-        tomorrowDate.getMonth() + 1
-      ).padStart(2, '0')}-${String(tomorrowDate.getDate()).padStart(2, '0')}`;
-
-      const datesToCheck = [todayISO, tomorrowISO];
+      // Include the full supported reminder horizon.
+      const datesToCheck = Array.from({length: 31}, (_, i) => addDaysISO(todayISO, i));
       for (const dateISO of datesToCheck) {
         const occurrences = getOccurrencesForDate(
           dateISO,
@@ -298,7 +292,7 @@ export function useNotificationScheduler({
         for (const occ of occurrences) {
           if (occ.completed || occ.doseStatus === 'skipped') continue;
 
-          const targetTime = occ.allDay ? '09:00' : occ.time;
+          const targetTime = occ.allDay ? (occ.reminderTime || '09:00') : occ.time;
           const eventDt = combineDateAndTime(occ.date, targetTime).getTime();
           const reminderTriggerAt = eventDt - occ.reminderMinutes * 60 * 1000;
           const trigKey = `${occ.occurrenceKey}::rem${occ.reminderMinutes}`;

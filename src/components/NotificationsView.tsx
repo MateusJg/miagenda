@@ -290,6 +290,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                   <option value={15}>15 min antes</option>
                   <option value={30}>30 min antes</option>
                   <option value={60}>1 hora antes</option>
+                  <option value={1440}>1 día antes</option><option value={4320}>3 días antes</option><option value={10080}>1 semana antes</option><option value={43200}>1 mes antes (30 días)</option>
                 </select>
               </div>
 

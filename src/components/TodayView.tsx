@@ -46,7 +46,7 @@ interface TodayViewProps {
   events: EventEntry[];
   doseLogs: DoseLogsMap;
   onToggleAppointmentComplete: (id: string) => void;
-  onToggleEventComplete: (id: string) => void;
+  onToggleEventComplete: (id: string, date: string) => void;
   onSetDoseStatus: (medId: string, date: string, time: string, status: DoseStatus) => void;
   onEditOccurrence: (occ: AgendaOccurrence) => void;
   onDeleteEntry: (type: EntryType, id: string) => void;
@@ -499,7 +499,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         onClick={() =>
                           occ.itemType === 'appointment'
                             ? onToggleAppointmentComplete(occ.itemId)
-                            : onToggleEventComplete(occ.itemId)
+                            : onToggleEventComplete(occ.itemId, occ.date)
                         }
                         className={`min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap ${
                           occ.completed

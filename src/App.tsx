@@ -1,3 +1,4 @@
+import { eventCompleted } from './utils/dateUtils';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
@@ -63,8 +64,8 @@ export default function App() {
         }
       } else {
         const ev = storage.events.find((e) => e.id === itemId);
-        if (ev && !ev.completed) {
-          storage.toggleEventComplete(itemId);
+        if (ev && !eventCompleted(ev, date)) {
+          storage.toggleEventComplete(itemId, date);
         }
       }
     },
@@ -155,7 +156,7 @@ export default function App() {
             onClick={() => setActiveView('today')}
             className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 text-left"
           >
-            MiAgenda <span className="text-[10px] font-normal text-slate-500">v1.1.1</span>
+            MiAgenda <span className="text-[10px] font-normal text-slate-500">v1.1.2</span>
           </button>
 
           {/* Zone 2: 4 clean single-line text nav links (Desktop) */}
@@ -266,7 +267,7 @@ export default function App() {
 
         <p className="text-xs text-slate-500 mb-2">Registros guardados (todas las fechas): {storage.appointments.length} citas · {storage.events.length} eventos · {storage.medications.length} medicamentos</p>
         {saveNotice && <div role="status" className="fixed top-16 right-3 left-3 sm:left-auto z-[60] p-4 rounded-xl shadow-lg bg-teal-800 text-white">{saveNotice} <button onClick={() => setSaveNotice('')} aria-label="Cerrar mensaje">×</button></div>}
-        <details className="text-xs text-slate-500 mb-2"><summary>Diagnóstico de guardado · v1.1.1</summary><p role="status">{diagnostic}</p><p>Registros en memoria: {storage.appointments.length} / {storage.events.length} / {storage.medications.length} (citas / eventos / medicamentos).</p></details>
+        <details className="text-xs text-slate-500 mb-2"><summary>Diagnóstico de guardado · v1.1.2</summary><p role="status">{diagnostic}</p><p>Registros en memoria: {storage.appointments.length} / {storage.events.length} / {storage.medications.length} (citas / eventos / medicamentos).</p></details>
         {/* Active View */}
         {activeView === 'today' && (
           <TodayView

@@ -6,6 +6,7 @@ import {
   AppointmentEntry,
   EntryType,
   EventEntry,
+  EventRepeat,
   MedicationEntry,
   MedicationScheduleMode,
   ReminderOffset,
@@ -39,6 +40,9 @@ const REMINDER_OPTIONS: { value: ReminderOffset; label: string }[] = [
   { value: 30, label: '30 minutos antes' },
   { value: 60, label: '1 hora antes' },
   { value: 1440, label: '1 día antes' },
+  { value: 4320, label: '3 días antes' },
+  { value: 10080, label: '1 semana antes' },
+  { value: 43200, label: '1 mes antes (30 días)' },
 ];
 
 const WEEKDAY_BUTTONS = [
@@ -81,7 +85,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   // Event specific
   const [allDay, setAllDay] = useState(false);
   const [priority, setPriority] = useState<'normal' | 'high'>('normal');
-  const [repeatYearly, setRepeatYearly] = useState(false);
+  const [repeat, setRepeat] = useState<EventRepeat>('none');
+  const [reminderTime, setReminderTime] = useState('09:00');
 
   // Medication specific
   const [dosage, setDosage] = useState('');
@@ -133,7 +138,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         setTime(ev.time || '09:00');
         setAllDay(ev.allDay);
         setPriority(ev.priority);
-        setRepeatYearly(ev.repeatYearly);
+        setRepeat(ev.repeat ?? (ev.repeatYearly ? 'yearly' : 'none'));
+        setReminderTime(ev.reminderTime || '09:00');
         setLocation(ev.location);
         setNotes(ev.notes);
         setReminderMinutes(ev.reminderMinutes);
@@ -152,7 +158,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     setReminderMinutes(defaultReminderMinutes);
     setAllDay(false);
     setPriority('normal');
-    setRepeatYearly(false);
+    setRepeat('none');
+    setReminderTime('09:00');
     setDosage('');
     setInstructions('');
     setScheduleMode('fixed_times');
@@ -203,7 +210,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       setErrorMsg('Selecciona una fecha y hora válidas.'); return;
     }
     submitting.current = true; setSaving(true); setErrorMsg('');
-    console.info('[MiAgenda 1.1.1] inicio de guardado', { tipo: entryType, edicion: Boolean(editingTarget) });
+    console.info('[MiAgenda 1.1.2] inicio de guardado', { tipo: entryType, edicion: Boolean(editingTarget) });
     try {
     const nowIso = new Date().toISOString();
 
@@ -269,7 +276,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       time: allDay ? '' : time,
       allDay,
       priority,
-      repeatYearly,
+      repeatYearly: repeat === 'yearly',
+      repeat,
+      reminderTime,
+      completedDates: existing?.completedDates,
       location: location.trim(),
       notes: notes.trim(),
       reminderMinutes,
@@ -277,7 +287,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       createdAt: existing ? existing.createdAt : nowIso,
     });
     onClose();
-    } catch (error) { console.error('[MiAgenda 1.1.1] fallo de guardado', error); setErrorMsg(error instanceof Error ? error.message : "No se pudo guardar. Intenta nuevamente."); } finally { submitting.current = false; setSaving(false); }
+    } catch (error) { console.error('[MiAgenda 1.1.2] fallo de guardado', error); setErrorMsg(error instanceof Error ? error.message : "No se pudo guardar. Intenta nuevamente."); } finally { submitting.current = false; setSaving(false); }
   };
 
   return (
@@ -361,7 +371,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                    Duración
+                    Duración estimada de la cita
                   </label>
                   <select
                     value={durationMinutes}
@@ -591,12 +601,14 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                     className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white font-mono-tabular"
                   />
                 </div>
+                {!allDay && (
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
                     Hora
                   </label>
-                  <TimeInput value={time} disabled={allDay} onChange={(value) => setTime(value)} />
+                  <TimeInput value={time} onChange={(value) => setTime(value)} />
                 </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-4">
@@ -610,14 +622,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                   <span>Todo el día</span>
                 </label>
 
-                <label className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200 cursor-pointer min-h-[40px]">
-                  <input
-                    type="checkbox"
-                    checked={repeatYearly}
-                    onChange={(e) => setRepeatYearly(e.target.checked)}
-                    className="w-4 h-4 rounded accent-teal-700"
-                  />
-                  <span>Repetir cada año</span>
+                <label className="text-sm text-slate-700 dark:text-slate-200">Repetición
+                  <select value={repeat} onChange={e => setRepeat(e.target.value as EventRepeat)} className="block w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3">
+                    <option value="none">Nunca</option><option value="daily">Diariamente</option><option value="weekly">Semanalmente</option><option value="monthly">Mensualmente</option><option value="yearly">Anualmente</option>
+                  </select>
                 </label>
               </div>
 
@@ -653,7 +661,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
           <div>
             <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-              Aviso local previo
+              {entryType === 'appointment' ? 'Recordarme antes de la cita' : entryType === 'event' ? 'Recordarme antes del evento' : 'Recordarme antes de la toma'}
             </label>
             <select
               value={reminderMinutes}
@@ -668,6 +676,11 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             </select>
           </div>
 
+          {entryType === 'event' && allDay && <div>
+            <label className="block text-xs font-medium mb-1.5">Hora de referencia del recordatorio</label>
+            <TimeInput value={reminderTime} onChange={setReminderTime} />
+            <p className="text-xs text-slate-500">El aviso previo se calcula desde esta hora en la fecha del evento.</p>
+          </div>}
           <div>
             <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
               Notas adicionales

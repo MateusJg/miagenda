@@ -169,12 +169,18 @@ export function getMedicationDoseTimesForDate(
   return times;
 }
 
+export function eventRepeat(event: EventEntry) { return event.repeat ?? (event.repeatYearly ? 'yearly' : 'none'); }
+export function eventCompleted(event: EventEntry, date: string) { return eventRepeat(event) === 'none' ? event.completed : (event.completedDates ?? (event.completed ? [event.date] : [])).includes(date); }
 export function matchesEventOnDate(event: EventEntry, dateISO: string): boolean {
+  if (dateISO < event.date) return false;
   if (event.date === dateISO) return true;
-  if (event.repeatYearly && dateISO >= event.date) {
-    return event.date.slice(5) === dateISO.slice(5);
+  switch (eventRepeat(event)) {
+    case 'daily': return true;
+    case 'weekly': return (Date.parse(dateISO+'T00:00:00Z')-Date.parse(event.date+'T00:00:00Z')) % (7*86400000) === 0;
+    case 'monthly': return event.date.slice(8) === dateISO.slice(8);
+    case 'yearly': return event.date.slice(5) === dateISO.slice(5);
+    default: return false;
   }
-  return false;
 }
 
 export function getOccurrencesForDate(
@@ -239,7 +245,7 @@ export function getOccurrencesForDate(
     const metaParts = [ev.priority === 'high' ? 'Evento prioritario' : 'Evento'];
     if (ev.allDay) metaParts.push('Todo el día');
     if (ev.location) metaParts.push(ev.location);
-    if (ev.repeatYearly) metaParts.push('Anual');
+    if (eventRepeat(ev) !== 'none') metaParts.push(({none:'',daily:'Diario',weekly:'Semanal',monthly:'Mensual',yearly:'Anual'})[eventRepeat(ev)]);
 
     list.push({
       occurrenceKey: `event::${ev.id}::${dateISO}`,
@@ -252,7 +258,8 @@ export function getOccurrencesForDate(
       subtitle: ev.location || (ev.allDay ? 'Todo el día' : 'Recordatorio'),
       metaParts,
       notes: ev.notes,
-      completed: ev.completed,
+      completed: eventCompleted(ev, dateISO),
+      reminderTime: ev.reminderTime,
       priority: ev.priority,
       reminderMinutes: ev.reminderMinutes,
     });
@@ -281,8 +288,10 @@ export function formatReminderLabel(minutes: ReminderOffset): string {
       return '30 min antes';
     case 60:
       return '1 hora antes';
-    case 1440:
-      return '1 día antes';
+    case 1440: return '1 día antes';
+    case 4320: return '3 días antes';
+    case 10080: return '1 semana antes';
+    case 43200: return '1 mes antes (30 días)';
     default:
       return `${minutes} min antes`;
   }

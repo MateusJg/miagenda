@@ -36,7 +36,7 @@ interface CalendarViewProps {
   events: EventEntry[];
   doseLogs: DoseLogsMap;
   onToggleAppointmentComplete: (id: string) => void;
-  onToggleEventComplete: (id: string) => void;
+  onToggleEventComplete: (id: string, date: string) => void;
   onSetDoseStatus: (medId: string, date: string, time: string, status: DoseStatus) => void;
   onEditOccurrence: (occ: AgendaOccurrence) => void;
 }
@@ -339,7 +339,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           } else if (occ.itemType === 'appointment') {
                             onToggleAppointmentComplete(occ.itemId);
                           } else {
-                            onToggleEventComplete(occ.itemId);
+                            onToggleEventComplete(occ.itemId, occ.date);
                           }
                         }}
                         className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border transition-colors ${
