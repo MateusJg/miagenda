@@ -4,7 +4,7 @@ import { upsertEntry } from '../utils/entryValidation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createInitialSeedData, DEFAULT_SETTINGS } from '../data/defaultData';
 import {
-  AppointmentEntry,
+  AppointmentEntry, AgendaOccurrence, DeleteScope, EntryType,
   AppSettings,
   DoseLogsMap,
   DoseStatus,
@@ -14,7 +14,7 @@ import {
   SnoozeItem,
 } from '../types/agenda';
 import { isValidBackup } from '../utils/backupValidation';
-import { makeDoseKey } from '../utils/dateUtils';
+import { excludeOccurrence, getOccurrencesForDate, makeDoseKey } from '../utils/dateUtils';
 import {
   DeviceStorageInfo,
   getDeviceStorageMetrics,
@@ -80,7 +80,7 @@ export function useAgendaStorage() {
   useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (event.key === SNAPSHOT_KEY && event.newValue && store.current) {
-        try { setSnapshot({...store.current.get()}); } catch (error) { console.error('[MiAgenda 1.1.2] sincronización', error); }
+        try { setSnapshot({...store.current.get()}); } catch (error) { console.error('[MiAgenda 1.1.3] sincronización', error); }
       }
     };
     window.addEventListener('storage', sync);
@@ -89,7 +89,7 @@ export function useAgendaStorage() {
   const commit = useCallback((patch: Snapshot) => {
     if (!store.current) throw new Error('El almacenamiento aún no está listo.');
     const next = store.current.commit(patch); setSnapshot(next);
-    console.info('[MiAgenda 1.1.2] escritura verificada', { claves: Object.keys(patch), citas: (next[KEYS.APPOINTMENTS] as unknown[]).length, eventos: (next[KEYS.EVENTS] as unknown[]).length, medicamentos: (next[KEYS.MEDICATIONS] as unknown[]).length });
+    console.info('[MiAgenda 1.1.3] escritura verificada', { claves: Object.keys(patch), citas: (next[KEYS.APPOINTMENTS] as unknown[]).length, eventos: (next[KEYS.EVENTS] as unknown[]).length, medicamentos: (next[KEYS.MEDICATIONS] as unknown[]).length });
   }, []);
   function setter<T>(key: string) {
     return (value: T | ((prev:T)=>T)) => {
@@ -154,7 +154,7 @@ export function useAgendaStorage() {
   const setDoseStatus = useCallback(
     (medId: string, dateISO: string, time: string, status: DoseStatus) => {
       const key = makeDoseKey(medId, dateISO, time);
-      if (medId === 'test') return;
+      if (medId === 'test' || !store.current || !getOccurrencesForDate(dateISO, [], store.current.get()[KEYS.MEDICATIONS] as MedicationEntry[], [], {}).some(o => o.occurrenceKey === key)) return;
       setDoseLogs((prev) => {
         const next = { ...prev };
         if (status === 'pending') {
@@ -176,6 +176,32 @@ export function useAgendaStorage() {
   const deleteEvent = useCallback((id: string) => {
     setEvents((prev) => prev.filter((e) => e.id !== id));
   }, []);
+
+  const deleteScoped = useCallback((type: EntryType, id: string, scope: DeleteScope, occurrence?: AgendaOccurrence) => {
+    if (!store.current) throw new Error('Almacenamiento no disponible');
+    const current = store.current.get();
+    const key = type === 'medication' ? KEYS.MEDICATIONS : type === 'event' ? KEYS.EVENTS : KEYS.APPOINTMENTS;
+    const entries = current[key] as (MedicationEntry | EventEntry | AppointmentEntry)[];
+    const original = entries.find(e => e.id === id);
+    if (!original) throw new Error('Registro no encontrado');
+    if (scope !== 'all' && (!occurrence || type === 'appointment')) throw new Error('Selecciona una ocurrencia');
+    const cutoff = occurrence ? (type === 'medication' ? `${occurrence.date}T${occurrence.time}` : occurrence.date) : '';
+    const matches = (date: string, time: string) => { const k = type === 'medication' ? `${date}T${time}` : date; return scope === 'all' || (scope === 'single' ? k === cutoff : k >= cutoff); };
+    const updated = scope === 'all' ? undefined : excludeOccurrence(original as MedicationEntry | EventEntry, cutoff, scope);
+    const logs = current[KEYS.DOSE_LOGS] as DoseLogsMap;
+    const removedLogs = Object.fromEntries(Object.entries(logs).filter(([k]) => {const [mid,d,t] = k.split('::'); return type === 'medication' && mid === id && matches(d,t); }));
+    const nextLogs = Object.fromEntries(Object.entries(logs).filter(([k]) => !(k in removedLogs)));
+    const snoozes = current[KEYS.SNOOZES] as SnoozeItem[];
+    const removedSnoozes = snoozes.filter(s => s.itemType === type && s.itemId === id && matches(s.date,s.time));
+    commit({[key]: entries.flatMap(e => e.id !== id ? [e] : updated ? [updated] : []), [KEYS.DOSE_LOGS]: nextLogs, [KEYS.SNOOZES]: snoozes.filter(s => !removedSnoozes.includes(s))});
+    return () => {
+      const latest = store.current!.get();
+      const list = latest[key] as typeof entries;
+      const found = list.find(e => e.id === id);
+      if (JSON.stringify(found) !== JSON.stringify(updated)) throw new Error('El registro cambió después de eliminarlo. No se puede deshacer sin sobrescribir cambios.');
+      commit({[key]: upsertEntry(list, original), [KEYS.DOSE_LOGS]: {...removedLogs, ...(latest[KEYS.DOSE_LOGS] as DoseLogsMap)}, [KEYS.SNOOZES]: [...(latest[KEYS.SNOOZES] as SnoozeItem[]), ...removedSnoozes.filter(s => s.triggerAt > Date.now())]});
+    };
+  }, [commit]);
 
   const toggleEventComplete = useCallback((id: string, date = todayForEvent()) => {
     setEvents((prev) =>
@@ -260,7 +286,7 @@ export function useAgendaStorage() {
     setSettings,
     requestDevicePersistence,
     upsertAppointment,
-    deleteAppointment,
+    deleteAppointment, deleteScoped,
     toggleAppointmentComplete,
     upsertMedication,
     deleteMedication,

@@ -254,6 +254,11 @@ export function useNotificationScheduler({
     return () => navigator.serviceWorker.removeEventListener('message', handleMessage);
   }, [dismissAlert, onConfirmOccurrence, snoozeAlert]);
 
+  const isPending = (item: {itemType: EntryType; itemId: string; date: string; time: string}) => item.itemId === 'test' || getOccurrencesForDate(item.date, appointments, medications, events, doseLogs).some(o => o.itemType === item.itemType && o.itemId === item.itemId && o.time === item.time && !o.completed && o.doseStatus !== 'skipped');
+  useEffect(() => {
+    setActiveAlerts(prev => prev.filter(isPending));
+    if ('serviceWorker' in navigator) void navigator.serviceWorker.getRegistration().then(r => r?.getNotifications()).then(items => items?.forEach(n => {if(n.data?.itemId && !isPending(n.data)) n.close();})).catch(() => {});
+  }, [appointments, medications, events, doseLogs]);
   // Real-time scheduler loop (checks every 10s)
   useEffect(() => {
     if (!enabled) return;
@@ -263,6 +268,7 @@ export function useNotificationScheduler({
 
       // 1. Check scheduled snoozes
       for (const snz of snoozes) {
+        if (!isPending(snz)) { removeSnooze(snz.id); continue; }
         if (now >= snz.triggerAt) {
           removeSnooze(snz.id);
           triggerAlert({
@@ -377,7 +383,7 @@ export function useNotificationScheduler({
   return {
     permission,
     swReady,
-    activeAlerts,
+    activeAlerts: activeAlerts.filter(isPending),
     requestPermission,
     dismissAlert,
     confirmAlert,

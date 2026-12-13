@@ -20,7 +20,10 @@ export interface AppointmentEntry {
   createdAt: string;
 }
 
-export interface MedicationEntry {
+export type DeleteScope = "single" | "future" | "all";
+export interface OccurrenceExceptions { excludedOccurrences?: string[]; stopBefore?: string; }
+
+export interface MedicationEntry extends OccurrenceExceptions {
   id: string;
   type: 'medication';
   name: string;
@@ -39,7 +42,7 @@ export interface MedicationEntry {
   createdAt: string;
 }
 
-export interface EventEntry {
+export interface EventEntry extends OccurrenceExceptions {
   id: string;
   type: 'event';
   title: string;

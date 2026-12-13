@@ -1,4 +1,4 @@
-import { eventCompleted } from './utils/dateUtils';
+import { eventCompleted, matchesEventOnDate } from './utils/dateUtils';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
@@ -24,7 +24,7 @@ import { useNotificationScheduler } from './hooks/useNotificationScheduler';
 import {
   ActiveView,
   AgendaOccurrence,
-  EntryType,
+  EntryType, DeleteScope,
 } from './types/agenda';
 import { getTodayISO } from './utils/dateUtils';
 
@@ -51,6 +51,11 @@ export default function App() {
 
   const storage = useAgendaStorage();
   const [saveNotice, setSaveNotice] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<{type: EntryType; id: string; occurrence?: AgendaOccurrence} | null>(null);
+  const [deleteScope, setDeleteScope] = useState<DeleteScope>('single');
+  const [deleteError, setDeleteError] = useState('');
+  const [undoDelete, setUndoDelete] = useState<(() => void) | null>(null);
+  const [editOccurrence, setEditOccurrence] = useState<AgendaOccurrence | undefined>();
   const [diagnostic, setDiagnostic] = useState('Sin operaciones en esta sesión.');
 
   const handleConfirmOccurrence = useCallback(
@@ -64,7 +69,7 @@ export default function App() {
         }
       } else {
         const ev = storage.events.find((e) => e.id === itemId);
-        if (ev && !eventCompleted(ev, date)) {
+        if (ev && matchesEventOnDate(ev,date) && !eventCompleted(ev, date)) {
           storage.toggleEventComplete(itemId, date);
         }
       }
@@ -94,7 +99,7 @@ export default function App() {
       setProgramOpen(false);
       setDiagnostic('Formulario abierto: ' + type);
       setSaveNotice('');
-      setEditingTarget(null);
+      setEditingTarget(null); setEditOccurrence(undefined);
       setModalInitialType(type);
       setModalInitialDate(dateISO || selectedDate);
       setModalOpen(true);
@@ -104,6 +109,7 @@ export default function App() {
 
   const handleEditOccurrence = useCallback(
     (occ: AgendaOccurrence) => {
+      setEditOccurrence(occ);
       if (occ.itemType === 'appointment') {
         const found = storage.appointments.find((a) => a.id === occ.itemId);
         if (found) {
@@ -127,14 +133,18 @@ export default function App() {
     [storage.appointments, storage.medications, storage.events]
   );
 
-  const handleDeleteEntry = useCallback(
-    (type: EntryType, id: string) => {
-      if (type === 'appointment') storage.deleteAppointment(id);
-      else if (type === 'medication') storage.deleteMedication(id);
-      else storage.deleteEvent(id);
-    },
-    [storage]
-  );
+  const handleDeleteEntry = (type: EntryType, id: string, occurrence?: AgendaOccurrence) => {
+    const recurring = type === 'medication' || (type === 'event' && storage.events.some(e => e.id === id && (e.repeat ?? (e.repeatYearly ? 'yearly' : 'none')) !== 'none'));
+    setDeleteTarget({type, id, occurrence: recurring ? occurrence : undefined});
+    setDeleteScope(recurring && occurrence ? 'single' : 'all'); setDeleteError('');
+  };
+  const confirmDelete = () => {
+    if (!deleteTarget) return;
+    try {
+      const undo = storage.deleteScoped(deleteTarget.type, deleteTarget.id, deleteScope, deleteTarget.occurrence);
+      setUndoDelete(() => undo); setDeleteTarget(null); setModalOpen(false); setSaveNotice('Registro eliminado.');
+    } catch (e) { setDeleteError(String(e)); }
+  };
 
   const navItems: { id: ActiveView; label: string; mobileLabel: string; Icon: React.FC<{ className?: string }> }[] = [
     { id: 'today', label: 'Hoy', mobileLabel: 'Hoy', Icon: Home },
@@ -156,7 +166,7 @@ export default function App() {
             onClick={() => setActiveView('today')}
             className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 text-left"
           >
-            MiAgenda <span className="text-[10px] font-normal text-slate-500">v1.1.2</span>
+            MiAgenda <span className="text-[10px] font-normal text-slate-500">v1.1.3</span>
           </button>
 
           {/* Zone 2: 4 clean single-line text nav links (Desktop) */}
@@ -267,7 +277,7 @@ export default function App() {
 
         <p className="text-xs text-slate-500 mb-2">Registros guardados (todas las fechas): {storage.appointments.length} citas · {storage.events.length} eventos · {storage.medications.length} medicamentos</p>
         {saveNotice && <div role="status" className="fixed top-16 right-3 left-3 sm:left-auto z-[60] p-4 rounded-xl shadow-lg bg-teal-800 text-white">{saveNotice} <button onClick={() => setSaveNotice('')} aria-label="Cerrar mensaje">×</button></div>}
-        <details className="text-xs text-slate-500 mb-2"><summary>Diagnóstico de guardado · v1.1.2</summary><p role="status">{diagnostic}</p><p>Registros en memoria: {storage.appointments.length} / {storage.events.length} / {storage.medications.length} (citas / eventos / medicamentos).</p></details>
+        <details className="text-xs text-slate-500 mb-2"><summary>Diagnóstico de guardado · v1.1.3</summary><p role="status">{diagnostic}</p><p>Registros en memoria: {storage.appointments.length} / {storage.events.length} / {storage.medications.length} (citas / eventos / medicamentos).</p></details>
         {/* Active View */}
         {activeView === 'today' && (
           <TodayView
@@ -309,7 +319,7 @@ export default function App() {
             onSetDoseStatus={storage.setDoseStatus}
             onToggleMedicationActive={storage.toggleMedicationActive}
             onEditMedication={(med) => {
-              setEditingTarget({ type: 'medication', entry: med });
+              setEditOccurrence(undefined); setEditingTarget({ type: 'medication', entry: med });
               setModalOpen(true);
             }}
 
@@ -374,9 +384,19 @@ export default function App() {
         onSaveAppointment={async (entry) => { setDiagnostic('Guardando: ' + entry.type); try { await storage.upsertAppointment(entry); setDiagnostic('Escritura verificada: ' + entry.type + ' · ' + entry.id); } catch (error) { setDiagnostic('Error: ' + String(error)); throw error; } setSelectedDate(entry.date); setActiveView('today'); setSaveNotice('Registro guardado correctamente.'); }}
         onSaveMedication={async (entry) => { setDiagnostic('Guardando: ' + entry.type); try { await storage.upsertMedication(entry); setDiagnostic('Escritura verificada: ' + entry.type + ' · ' + entry.id); } catch (error) { setDiagnostic('Error: ' + String(error)); throw error; } setSelectedDate(entry.startDate); setActiveView('today'); setSaveNotice('Registro guardado correctamente.'); }}
         onSaveEvent={async (entry) => { setDiagnostic('Guardando: ' + entry.type); try { await storage.upsertEvent(entry); setDiagnostic('Escritura verificada: ' + entry.type + ' · ' + entry.id); } catch (error) { setDiagnostic('Error: ' + String(error)); throw error; } setSelectedDate(entry.date); setActiveView('today'); setSaveNotice('Registro guardado correctamente.'); }}
-        onDelete={handleDeleteEntry}
+        onDelete={(type,id) => handleDeleteEntry(type,id,editOccurrence)}
       />
 
+      {deleteTarget && <div role="dialog" aria-modal="true" aria-label="Confirmar eliminación" className="fixed inset-0 z-[120] bg-black/50 flex items-center justify-center p-4">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 w-full max-w-md space-y-4 max-h-[90vh] overflow-auto">
+          <h2 className="text-lg font-bold">Eliminar {deleteTarget.type === 'medication' ? 'medicamento' : 'actividad'}</h2>
+          {deleteTarget.occurrence && <p>{deleteTarget.occurrence.title} · {deleteTarget.occurrence.date} · {deleteTarget.occurrence.allDay ? 'Todo el día' : deleteTarget.occurrence.time}</p>}
+          {deleteTarget.occurrence ? <fieldset className="space-y-3"><legend>¿Qué deseas eliminar?</legend>{(['single','future','all'] as const).map(scope => <label key={scope} className="flex gap-3 items-center p-2 border rounded-xl"><input type="radio" name="deleteScope" checked={deleteScope === scope} onChange={() => setDeleteScope(scope)}/>{scope === 'single' ? (deleteTarget.type === 'medication' ? 'Solo esta dosis' : 'Solo este evento') : scope === 'future' ? 'Esta y las siguientes' : deleteTarget.type === 'medication' ? 'Todo el tratamiento' : 'Toda la serie'}</label>)}</fieldset> : <p>Se eliminará el registro completo y sus recordatorios asociados.</p>}
+          {deleteScope === 'all' && <p className="text-red-600">Se eliminará también el historial asociado al registro.</p>}
+          {deleteError && <p role="alert" className="text-red-600">{deleteError}</p>}
+          <div className="flex justify-end gap-3"><button className="p-3 border rounded-xl" onClick={() => setDeleteTarget(null)}>Cancelar</button><button className="p-3 bg-red-700 text-white rounded-xl" onClick={confirmDelete}>Eliminar</button></div>
+        </div></div>}
+      {undoDelete && !modalOpen && !deleteTarget && <div role="status" className="fixed bottom-20 md:bottom-4 left-4 z-[90] bg-slate-900 text-white rounded-xl p-3 flex gap-3 items-center shadow-lg"><span>Registro eliminado</span><button className="underline" onClick={() => {try {undoDelete(); setUndoDelete(null); setSaveNotice('Eliminación deshecha.');} catch(e) {setSaveNotice(String(e)); setUndoDelete(null);}}}>Deshacer</button><button aria-label="Cerrar" onClick={() => setUndoDelete(null)}>×</button></div>}
       {!modalOpen && <ActiveAlertBanner
         alerts={scheduler.activeAlerts}
         snoozeMinutes={storage.settings.snoozeMinutes}

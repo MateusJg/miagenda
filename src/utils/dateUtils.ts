@@ -6,6 +6,7 @@ import type {
   EventEntry,
   MedicationEntry,
   ReminderOffset,
+  OccurrenceExceptions, DeleteScope,
 } from '../types/agenda';
 
 const WEEKDAYS_SHORT_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -133,6 +134,12 @@ export function makeDoseKey(medId: string, dateISO: string, time: string): strin
   return `${medId}::${dateISO}::${time}`;
 }
 
+export function occurrenceAllowed(entry: OccurrenceExceptions, key: string): boolean {
+  return !(entry.excludedOccurrences ?? []).includes(key) && (!entry.stopBefore || key < entry.stopBefore);
+}
+export function excludeOccurrence<T extends OccurrenceExceptions>(entry: T, key: string, scope: Exclude<DeleteScope, 'all'>): T {
+  return scope === 'single' ? {...entry, excludedOccurrences: [...new Set([...(entry.excludedOccurrences ?? []), key])]} : {...entry, stopBefore: entry.stopBefore && entry.stopBefore < key ? entry.stopBefore : key};
+}
 export function getMedicationDoseTimesForDate(
   med: MedicationEntry,
   dateISO: string
@@ -147,7 +154,7 @@ export function getMedicationDoseTimesForDate(
   }
 
   if (med.scheduleMode === 'fixed_times') {
-    return Array.from(new Set(med.times.filter(Boolean))).sort();
+    return Array.from(new Set(med.times.filter(Boolean))).sort().filter(t => occurrenceAllowed(med, `${dateISO}T${t}`));
   }
 
   // Interval mode
@@ -166,13 +173,13 @@ export function getMedicationDoseTimesForDate(
     times.push(`${hh}:${mm}`);
     current += interval * 60;
   }
-  return times;
+  return times.filter(t => occurrenceAllowed(med, `${dateISO}T${t}`));
 }
 
 export function eventRepeat(event: EventEntry) { return event.repeat ?? (event.repeatYearly ? 'yearly' : 'none'); }
 export function eventCompleted(event: EventEntry, date: string) { return eventRepeat(event) === 'none' ? event.completed : (event.completedDates ?? (event.completed ? [event.date] : [])).includes(date); }
 export function matchesEventOnDate(event: EventEntry, dateISO: string): boolean {
-  if (dateISO < event.date) return false;
+  if (dateISO < event.date || !occurrenceAllowed(event, dateISO)) return false;
   if (event.date === dateISO) return true;
   switch (eventRepeat(event)) {
     case 'daily': return true;

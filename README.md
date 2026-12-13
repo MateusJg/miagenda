@@ -1,6 +1,6 @@
 # MiAgenda
 
-**Versión 1.1.2** · Agenda personal instalable en español para citas, medicamentos y eventos.
+**Versión 1.1.3** · Agenda personal instalable en español para citas, medicamentos y eventos.
 
 [Abre MiAgenda en GitHub Pages](https://mateusjg.github.io/miagenda/). No requiere una cuenta ni un servidor de aplicación.
 
@@ -12,6 +12,13 @@
 - **Todas las fechas** muestra desde la primera fecha registrada hasta la más tardía entre hoy, la fecha seleccionada y las fechas registradas. Las recurrencias indefinidas no se expanden infinitamente.
 - En **Avisos** puedes probar una notificación local y exportar o importar respaldos JSON. También puedes posponer o confirmar los avisos desde la agenda.
 - La versión 1.1.2 verifica el guardado antes de cerrar el formulario y oculta las alertas mientras editas. Si guardas desde **Hoy**, el período se mantiene y la selección salta a la fecha del registro.
+
+## Novedades 1.1.3
+
+- En **Hoy**, la papelera de una dosis muestra tres opciones: **Solo esta dosis** (predeterminada), **Esta y las siguientes** o **Todo el tratamiento**. Los eventos recurrentes tienen opciones equivalentes.
+- En **Calendario**, abre una ocurrencia y pulsa **Eliminar**; en **Botiquín**, la edición del tratamiento permite eliminarlo completo.
+- La eliminación individual conserva el resto del tratamiento, retira los avisos pospuestos asociados y excluye esa dosis de los indicadores. Las excepciones quedan en los respaldos JSON.
+- **Deshacer** restaura la última eliminación durante la sesión si no hubo cambios posteriores al registro; no restaura avisos vencidos. Eliminar no equivale a omitir una toma ni modifica una prescripción médica.
 
 ## Novedades 1.1.2
 

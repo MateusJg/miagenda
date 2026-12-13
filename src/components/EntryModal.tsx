@@ -210,7 +210,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       setErrorMsg('Selecciona una fecha y hora válidas.'); return;
     }
     submitting.current = true; setSaving(true); setErrorMsg('');
-    console.info('[MiAgenda 1.1.2] inicio de guardado', { tipo: entryType, edicion: Boolean(editingTarget) });
+    console.info('[MiAgenda 1.1.3] inicio de guardado', { tipo: entryType, edicion: Boolean(editingTarget) });
     try {
     const nowIso = new Date().toISOString();
 
@@ -259,6 +259,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         endDate,
         weekdays,
         active: existing ? existing.active : true,
+        excludedOccurrences: existing?.excludedOccurrences,
+        stopBefore: existing?.stopBefore,
         reminderMinutes,
         notes: notes.trim(),
         createdAt: existing ? existing.createdAt : nowIso,
@@ -280,6 +282,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       repeat,
       reminderTime,
       completedDates: existing?.completedDates,
+      excludedOccurrences: existing?.excludedOccurrences,
+      stopBefore: existing?.stopBefore,
       location: location.trim(),
       notes: notes.trim(),
       reminderMinutes,
@@ -287,7 +291,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       createdAt: existing ? existing.createdAt : nowIso,
     });
     onClose();
-    } catch (error) { console.error('[MiAgenda 1.1.2] fallo de guardado', error); setErrorMsg(error instanceof Error ? error.message : "No se pudo guardar. Intenta nuevamente."); } finally { submitting.current = false; setSaving(false); }
+    } catch (error) { console.error('[MiAgenda 1.1.3] fallo de guardado', error); setErrorMsg(error instanceof Error ? error.message : "No se pudo guardar. Intenta nuevamente."); } finally { submitting.current = false; setSaving(false); }
   };
 
   return (
@@ -699,10 +703,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (!window.confirm(editingTarget.type === "medication" ? "¿Eliminar todo el tratamiento y sus recordatorios futuros?" : "¿Eliminar esta actividad?")) return;
                   if (saving) return;
                   onDelete(editingTarget.type, editingTarget.entry.id);
-                  onClose();
                 }}
                 className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
               >

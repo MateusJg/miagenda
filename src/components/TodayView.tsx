@@ -49,7 +49,7 @@ interface TodayViewProps {
   onToggleEventComplete: (id: string, date: string) => void;
   onSetDoseStatus: (medId: string, date: string, time: string, status: DoseStatus) => void;
   onEditOccurrence: (occ: AgendaOccurrence) => void;
-  onDeleteEntry: (type: EntryType, id: string) => void;
+  onDeleteEntry: (type: EntryType, id: string, occurrence?: AgendaOccurrence) => void;
 }
 
 export const TodayView: React.FC<TodayViewProps> = ({
@@ -520,7 +520,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
-                    <button type="button" aria-label={`Eliminar ${occ.title}`} className="p-2 text-red-600" onClick={() => { if (window.confirm(occ.itemType === "medication" ? "¿Eliminar todo el tratamiento y sus recordatorios futuros?" : "¿Eliminar esta actividad?")) onDeleteEntry(occ.itemType, occ.itemId); }}><Trash2 className="w-4 h-4" /></button>
+                    <button type="button" aria-label={`Eliminar ${occ.title}`} className="p-2 text-red-600" onClick={() => { onDeleteEntry(occ.itemType, occ.itemId, occ); }}><Trash2 className="w-4 h-4" /></button>
                   </div>
                 </li>
                 </React.Fragment>
