@@ -61,3 +61,17 @@ test('delete one dose without affecting same-day or later doses',()=>{const m={.
 test('cutoff preserves earlier doses on same day',()=>{const m=excludeOccurrence({...med,scheduleMode:'fixed_times',times:['08:00','20:00']},'2026-12-10T20:00','future');assert.deepEqual(getMedicationDoseTimesForDate(m,'2026-12-10'),['08:00']);assert.deepEqual(getMedicationDoseTimesForDate(m,'2026-12-11'),[]);});
 test('recurring event exceptions survive serialization',()=>{const e={date:'2026-12-09',repeat:'daily'};const n=JSON.parse(JSON.stringify(excludeOccurrence(e,'2026-12-10','single')));assert.equal(matchesEventOnDate(n,'2026-12-10'),false);assert.equal(matchesEventOnDate(n,'2026-12-11'),true);assert.equal(matchesEventOnDate(excludeOccurrence(n,'2026-12-12','future'),'2026-12-12'),false);});
 test('deleted doses excluded from agenda even with historical log',()=>{const m=excludeOccurrence({...med,id:'m',scheduleMode:'fixed_times',times:['08:00','20:00']},'2026-12-10T08:00','single');assert.equal(getOccurrencesForDate('2026-12-10',[],[m],[],{'m::2026-12-10::08:00':{status:'taken'}}).length,1);});
+
+test('default period is all dates',()=>{
+ const source=readFileSync(new URL('../src/components/TodayView.tsx',import.meta.url),'utf8');
+ assert.match(source,/useState<AgendaPeriod>\('all'\)/);
+});
+test('save confirmation has scoped timeout, cleanup and restart on every save',()=>{
+ const source=readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8');
+ assert.match(source,/if \(saveNotice !== 'Registro guardado correctamente\.'\) return;/);
+ assert.match(source,/window\.setTimeout\(\(\) => setSaveNotice\(''\), 3000\)/);
+ assert.match(source,/return \(\) => window\.clearTimeout\(timer\)/);
+ assert.match(source,/\[saveNotice, saveNoticeRevision\]/);
+ assert.match(source,/setSaveNoticeRevision\(revision => revision \+ 1\)/);
+ assert.equal((source.match(/showSavedNotice\(\);/g)||[]).length,3);
+});

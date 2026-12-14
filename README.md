@@ -1,6 +1,6 @@
 # MiAgenda
 
-**Versión 1.1.3** · Agenda personal instalable en español para citas, medicamentos y eventos.
+**Versión 1.1.4** · Agenda personal instalable en español para citas, medicamentos y eventos.
 
 [Abre MiAgenda en GitHub Pages](https://mateusjg.github.io/miagenda/). No requiere una cuenta ni un servidor de aplicación.
 
@@ -12,6 +12,11 @@
 - **Todas las fechas** muestra desde la primera fecha registrada hasta la más tardía entre hoy, la fecha seleccionada y las fechas registradas. Las recurrencias indefinidas no se expanden infinitamente.
 - En **Avisos** puedes probar una notificación local y exportar o importar respaldos JSON. También puedes posponer o confirmar los avisos desde la agenda.
 - La versión 1.1.2 verifica el guardado antes de cerrar el formulario y oculta las alertas mientras editas. Si guardas desde **Hoy**, el período se mantiene y la selección salta a la fecha del registro.
+
+## Novedades 1.1.4
+
+- Al abrir **Hoy**, el período predeterminado es **Todas las fechas**; los filtros Día, Semana, Mes y Año siguen disponibles.
+- La confirmación «Registro guardado correctamente» desaparece automáticamente después de 3 segundos; cada guardado reinicia el tiempo. El cierre manual sigue disponible. Los errores, recordatorios y la opción Deshacer no cambian.
 
 ## Novedades 1.1.3
 

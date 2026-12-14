@@ -51,6 +51,16 @@ export default function App() {
 
   const storage = useAgendaStorage();
   const [saveNotice, setSaveNotice] = useState('');
+  const [saveNoticeRevision, setSaveNoticeRevision] = useState(0);
+  const showSavedNotice = () => {
+    setSaveNotice('Registro guardado correctamente.');
+    setSaveNoticeRevision(revision => revision + 1);
+  };
+  useEffect(() => {
+    if (saveNotice !== 'Registro guardado correctamente.') return;
+    const timer = window.setTimeout(() => setSaveNotice(''), 3000);
+    return () => window.clearTimeout(timer);
+  }, [saveNotice, saveNoticeRevision]);
   const [deleteTarget, setDeleteTarget] = useState<{type: EntryType; id: string; occurrence?: AgendaOccurrence} | null>(null);
   const [deleteScope, setDeleteScope] = useState<DeleteScope>('single');
   const [deleteError, setDeleteError] = useState('');
@@ -166,7 +176,7 @@ export default function App() {
             onClick={() => setActiveView('today')}
             className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 text-left"
           >
-            MiAgenda <span className="text-[10px] font-normal text-slate-500">v1.1.3</span>
+            MiAgenda <span className="text-[10px] font-normal text-slate-500">v1.1.4</span>
           </button>
 
           {/* Zone 2: 4 clean single-line text nav links (Desktop) */}
@@ -277,7 +287,7 @@ export default function App() {
 
         <p className="text-xs text-slate-500 mb-2">Registros guardados (todas las fechas): {storage.appointments.length} citas · {storage.events.length} eventos · {storage.medications.length} medicamentos</p>
         {saveNotice && <div role="status" className="fixed top-16 right-3 left-3 sm:left-auto z-[60] p-4 rounded-xl shadow-lg bg-teal-800 text-white">{saveNotice} <button onClick={() => setSaveNotice('')} aria-label="Cerrar mensaje">×</button></div>}
-        <details className="text-xs text-slate-500 mb-2"><summary>Diagnóstico de guardado · v1.1.3</summary><p role="status">{diagnostic}</p><p>Registros en memoria: {storage.appointments.length} / {storage.events.length} / {storage.medications.length} (citas / eventos / medicamentos).</p></details>
+        <details className="text-xs text-slate-500 mb-2"><summary>Diagnóstico de guardado · v1.1.4</summary><p role="status">{diagnostic}</p><p>Registros en memoria: {storage.appointments.length} / {storage.events.length} / {storage.medications.length} (citas / eventos / medicamentos).</p></details>
         {/* Active View */}
         {activeView === 'today' && (
           <TodayView
@@ -381,9 +391,9 @@ export default function App() {
         defaultReminderMinutes={storage.settings.defaultReminderMinutes}
         editingTarget={editingTarget}
         onClose={() => setModalOpen(false)}
-        onSaveAppointment={async (entry) => { setDiagnostic('Guardando: ' + entry.type); try { await storage.upsertAppointment(entry); setDiagnostic('Escritura verificada: ' + entry.type + ' · ' + entry.id); } catch (error) { setDiagnostic('Error: ' + String(error)); throw error; } setSelectedDate(entry.date); setActiveView('today'); setSaveNotice('Registro guardado correctamente.'); }}
-        onSaveMedication={async (entry) => { setDiagnostic('Guardando: ' + entry.type); try { await storage.upsertMedication(entry); setDiagnostic('Escritura verificada: ' + entry.type + ' · ' + entry.id); } catch (error) { setDiagnostic('Error: ' + String(error)); throw error; } setSelectedDate(entry.startDate); setActiveView('today'); setSaveNotice('Registro guardado correctamente.'); }}
-        onSaveEvent={async (entry) => { setDiagnostic('Guardando: ' + entry.type); try { await storage.upsertEvent(entry); setDiagnostic('Escritura verificada: ' + entry.type + ' · ' + entry.id); } catch (error) { setDiagnostic('Error: ' + String(error)); throw error; } setSelectedDate(entry.date); setActiveView('today'); setSaveNotice('Registro guardado correctamente.'); }}
+        onSaveAppointment={async (entry) => { setDiagnostic('Guardando: ' + entry.type); try { await storage.upsertAppointment(entry); setDiagnostic('Escritura verificada: ' + entry.type + ' · ' + entry.id); } catch (error) { setDiagnostic('Error: ' + String(error)); throw error; } setSelectedDate(entry.date); setActiveView('today'); showSavedNotice(); }}
+        onSaveMedication={async (entry) => { setDiagnostic('Guardando: ' + entry.type); try { await storage.upsertMedication(entry); setDiagnostic('Escritura verificada: ' + entry.type + ' · ' + entry.id); } catch (error) { setDiagnostic('Error: ' + String(error)); throw error; } setSelectedDate(entry.startDate); setActiveView('today'); showSavedNotice(); }}
+        onSaveEvent={async (entry) => { setDiagnostic('Guardando: ' + entry.type); try { await storage.upsertEvent(entry); setDiagnostic('Escritura verificada: ' + entry.type + ' · ' + entry.id); } catch (error) { setDiagnostic('Error: ' + String(error)); throw error; } setSelectedDate(entry.date); setActiveView('today'); showSavedNotice(); }}
         onDelete={(type,id) => handleDeleteEntry(type,id,editOccurrence)}
       />
 

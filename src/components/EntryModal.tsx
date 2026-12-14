@@ -210,7 +210,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       setErrorMsg('Selecciona una fecha y hora válidas.'); return;
     }
     submitting.current = true; setSaving(true); setErrorMsg('');
-    console.info('[MiAgenda 1.1.3] inicio de guardado', { tipo: entryType, edicion: Boolean(editingTarget) });
+    console.info('[MiAgenda 1.1.4] inicio de guardado', { tipo: entryType, edicion: Boolean(editingTarget) });
     try {
     const nowIso = new Date().toISOString();
 
@@ -291,7 +291,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       createdAt: existing ? existing.createdAt : nowIso,
     });
     onClose();
-    } catch (error) { console.error('[MiAgenda 1.1.3] fallo de guardado', error); setErrorMsg(error instanceof Error ? error.message : "No se pudo guardar. Intenta nuevamente."); } finally { submitting.current = false; setSaving(false); }
+    } catch (error) { console.error('[MiAgenda 1.1.4] fallo de guardado', error); setErrorMsg(error instanceof Error ? error.message : "No se pudo guardar. Intenta nuevamente."); } finally { submitting.current = false; setSaving(false); }
   };
 
   return (

@@ -80,7 +80,7 @@ export function useAgendaStorage() {
   useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (event.key === SNAPSHOT_KEY && event.newValue && store.current) {
-        try { setSnapshot({...store.current.get()}); } catch (error) { console.error('[MiAgenda 1.1.3] sincronización', error); }
+        try { setSnapshot({...store.current.get()}); } catch (error) { console.error('[MiAgenda 1.1.4] sincronización', error); }
       }
     };
     window.addEventListener('storage', sync);
@@ -89,7 +89,7 @@ export function useAgendaStorage() {
   const commit = useCallback((patch: Snapshot) => {
     if (!store.current) throw new Error('El almacenamiento aún no está listo.');
     const next = store.current.commit(patch); setSnapshot(next);
-    console.info('[MiAgenda 1.1.3] escritura verificada', { claves: Object.keys(patch), citas: (next[KEYS.APPOINTMENTS] as unknown[]).length, eventos: (next[KEYS.EVENTS] as unknown[]).length, medicamentos: (next[KEYS.MEDICATIONS] as unknown[]).length });
+    console.info('[MiAgenda 1.1.4] escritura verificada', { claves: Object.keys(patch), citas: (next[KEYS.APPOINTMENTS] as unknown[]).length, eventos: (next[KEYS.EVENTS] as unknown[]).length, medicamentos: (next[KEYS.MEDICATIONS] as unknown[]).length });
   }, []);
   function setter<T>(key: string) {
     return (value: T | ((prev:T)=>T)) => {
